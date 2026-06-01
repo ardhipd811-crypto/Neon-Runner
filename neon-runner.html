@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON DASH — Endless Runner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --cyan: #00f5ff;
+    --pink: #ff006e;
+    --yellow: #ffe600;
+    --green: #39ff14;
+    --bg: #050510;
+    --panel: rgba(0,245,255,0.05);
+  }
+
+  body {
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Orbitron', monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #gameWrapper {
+    position: relative;
+    width: 480px;
+  }
+
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 4px;
+    color: var(--cyan);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  #scoreDisplay { font-size: 22px; font-weight: 900; color: var(--yellow); text-shadow: 0 0 12px var(--yellow); }
+  #hiDisplay { color: var(--pink); text-shadow: 0 0 8px var(--pink); }
+  #lvlDisplay { color: var(--green); text-shadow: 0 0 8px var(--green); }
+
+  canvas {
+    display: block;
+    border: 1px solid rgba(0,245,255,0.2);
+    box-shadow: 0 0 40px rgba(0,245,255,0.15), 0 0 80px rgba(255,0,110,0.08);
+    border-radius: 4px;
+  }
+
+  #overlay {
+    position: absolute;
+    top: 42px; left: 0; right: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5,5,16,0.88);
+    border-radius: 4px;
+    gap: 18px;
+    backdrop-filter: blur(4px);
+  }
+
+  #overlay h1 {
+    font-size: 42px;
+    font-weight: 900;
+    color: var(--cyan);
+    text-shadow: 0 0 20px var(--cyan), 0 0 60px rgba(0,245,255,0.4);
+    letter-spacing: 6px;
+    animation: flicker 3s infinite;
+  }
+
+  #overlay .sub {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    color: rgba(0,245,255,0.6);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  #overlay .death-score {
+    font-size: 28px;
+    color: var(--yellow);
+    text-shadow: 0 0 16px var(--yellow);
+  }
+
+  #startBtn {
+    background: transparent;
+    border: 2px solid var(--cyan);
+    color: var(--cyan);
+    font-family: 'Orbitron', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    padding: 14px 40px;
+    cursor: pointer;
+    text-transform: uppercase;
+    position: relative;
+    overflow: hidden;
+    transition: color 0.2s;
+    box-shadow: 0 0 16px rgba(0,245,255,0.2);
+  }
+
+  #startBtn::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: var(--cyan);
+    transition: left 0.25s ease;
+    z-index: -1;
+  }
+
+  #startBtn:hover { color: var(--bg); }
+  #startBtn:hover::before { left: 0; }
+
+  .hint {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    color: rgba(255,255,255,0.3);
+    letter-spacing: 2px;
+  }
+
+  #controls-hint {
+    padding: 8px 4px 0;
+    text-align: center;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11px;
+    color: rgba(0,245,255,0.3);
+    letter-spacing: 2px;
+  }
+
+  @keyframes flicker {
+    0%,95%,100% { opacity: 1; }
+    96% { opacity: 0.4; }
+    97% { opacity: 1; }
+    98% { opacity: 0.2; }
+    99% { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div id="gameWrapper">
+  <div id="hud">
+    <div id="scoreDisplay">000000</div>
+    <div id="lvlDisplay">LV 1</div>
+    <div id="hiDisplay">HI —</div>
+  </div>
+  <canvas id="c" width="480" height="260"></canvas>
+  <div id="controls-hint">SPACE / TAP — JUMP &nbsp;|&nbsp; DOUBLE JUMP SUPPORTED</div>
+
+  <div id="overlay">
+    <h1>NEON DASH</h1>
+    <p class="sub">Endless Runner</p>
+    <div id="deathScore" class="death-score" style="display:none"></div>
+    <button id="startBtn">START GAME</button>
+    <p class="hint">SPACE / TAP to jump</p>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const scoreEl = document.getElementById('scoreDisplay');
+const hiEl = document.getElementById('hiDisplay');
+const lvlEl = document.getElementById('lvlDisplay');
+const deathScoreEl = document.getElementById('deathScore');
+const W = canvas.width, H = canvas.height;
+
+// ─── Palette ─────────────────────────────────────────────────────────────────
+const C = { cyan:'#00f5ff', pink:'#ff006e', yellow:'#ffe600', green:'#39ff14', white:'#ffffff', bg:'#050510' };
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let state, raf;
+const GROUND = H - 50;
+const PLAYER_X = 70;
+
+function initState() {
+  return {
+    running: false,
+    score: 0,
+    hiScore: parseInt(localStorage.getItem('neonHi') || '0'),
+    frame: 0,
+    speed: 4.5,
+    level: 1,
+    player: {
+      y: GROUND, vy: 0, jumps: 0,
+      w: 22, h: 26,
+      trail: [],
+      flash: 0,
+    },
+    obstacles: [],
+    particles: [],
+    stars: Array.from({length:60}, () => ({
+      x: Math.random()*W,
+      y: Math.random()*(GROUND-20),
+      r: Math.random()*1.5+0.3,
+      s: Math.random()*0.4+0.1,
+      o: Math.random()
+    })),
+    grid: [],
+    nextObs: 90,
+    combo: 0,
+    comboTimer: 0,
+    shake: 0,
+  };
+}
+
+// ─── Input ────────────────────────────────────────────────────────────────────
+function jump() {
+  if (!state.running) return;
+  const p = state.player;
+  if (p.jumps < 2) {
+    p.vy = p.jumps === 0 ? -11 : -9;
+    p.jumps++;
+    spawnJumpParticles();
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); jump(); }
+});
+canvas.addEventListener('pointerdown', jump);
+startBtn.addEventListener('click', startGame);
+startBtn.addEventListener('touchstart', e => { e.preventDefault(); startGame(); });
+
+// ─── Particles ────────────────────────────────────────────────────────────────
+function spawnJumpParticles() {
+  const p = state.player;
+  for (let i = 0; i < 8; i++) {
+    state.particles.push({
+      x: PLAYER_X + p.w/2,
+      y: p.y + p.h,
+      vx: (Math.random()-0.5)*3,
+      vy: Math.random()*2+1,
+      life: 1, decay: 0.06,
+      color: [C.cyan, C.pink, C.yellow][Math.floor(Math.random()*3)],
+      r: Math.random()*3+1
+    });
+  }
+}
+
+function spawnDeathParticles(x, y) {
+  for (let i = 0; i < 24; i++) {
+    const ang = (i/24)*Math.PI*2;
+    const spd = Math.random()*5+2;
+    state.particles.push({
+      x, y,
+      vx: Math.cos(ang)*spd,
+      vy: Math.sin(ang)*spd,
+      life: 1, decay: 0.025,
+      color: [C.cyan, C.pink, C.yellow, C.green][i%4],
+      r: Math.random()*4+2
+    });
+  }
+}
+
+// ─── Draw helpers ─────────────────────────────────────────────────────────────
+function glow(color, blur) {
+  ctx.shadowColor = color;
+  ctx.shadowBlur = blur;
+}
+function noGlow() { ctx.shadowBlur = 0; }
+
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,245,255,0.07)';
+  ctx.lineWidth = 1;
+  // horizontal
+  for (let y = GROUND; y < H; y += 14) {
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  // vanishing vertical lines
+  const lines = 14;
+  for (let i = 0; i <= lines; i++) {
+    const t = i/lines;
+    const x = t*W;
+    ctx.beginPath(); ctx.moveTo(x, GROUND); ctx.lineTo(W/2, GROUND + 60); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawStars() {
+  state.stars.forEach(s => {
+    s.o += s.s * 0.04;
+    const o = 0.3 + 0.5*(Math.sin(s.o)+1)/2;
+    ctx.fillStyle = `rgba(255,255,255,${o})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function drawGround() {
+  ctx.save();
+  // ground line
+  glow(C.cyan, 12);
+  ctx.strokeStyle = C.cyan;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, GROUND); ctx.lineTo(W, GROUND); ctx.stroke();
+
+  // scanline below
+  const g = ctx.createLinearGradient(0, GROUND, 0, H);
+  g.addColorStop(0, 'rgba(0,245,255,0.12)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, GROUND, W, H-GROUND);
+  noGlow();
+  ctx.restore();
+}
+
+function drawPlayer() {
+  const p = state.player;
+  const px = PLAYER_X, py = p.y;
+
+  // trail
+  p.trail.push({x: px, y: py, a: 1});
+  if (p.trail.length > 10) p.trail.shift();
+
+  ctx.save();
+  p.trail.forEach((t, i) => {
+    const a = (i/p.trail.length)*0.35;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = C.cyan;
+    ctx.fillRect(t.x + 2, t.y + 2, p.w-4, p.h-4);
+  });
+  ctx.globalAlpha = 1;
+
+  // body
+  const isAir = p.y < GROUND;
+  const bodyColor = isAir ? C.pink : C.cyan;
+  glow(bodyColor, 18);
+  ctx.fillStyle = bodyColor;
+  ctx.fillRect(px, py, p.w, p.h);
+
+  // inner shine
+  noGlow();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(px+3, py+3, p.w-6, 5);
+
+  // eyes (2 dots)
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(px+14, py+7, 4, 4);
+  ctx.fillStyle = isAir ? C.yellow : C.white;
+  glow(C.yellow, 6);
+  ctx.fillRect(px+15, py+8, 2, 2);
+
+  if (p.flash > 0) {
+    ctx.globalAlpha = p.flash;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(px-2, py-2, p.w+4, p.h+4);
+    p.flash -= 0.08;
+  }
+
+  ctx.globalAlpha = 1;
+  noGlow();
+  ctx.restore();
+}
+
+function drawObstacles() {
+  state.obstacles.forEach(o => {
+    ctx.save();
+    glow(o.color, 16);
+    ctx.fillStyle = o.color;
+    ctx.fillRect(o.x, o.y, o.w, o.h);
+    // inner highlight
+    noGlow();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(o.x+2, o.y+2, o.w-4, 4);
+    ctx.restore();
+  });
+}
+
+function drawParticles() {
+  state.particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = p.life;
+    glow(p.color, 10);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawHUD() {
+  // combo popup
+  if (state.comboTimer > 0 && state.combo >= 3) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.comboTimer/20);
+    ctx.font = `900 ${14 + state.combo}px Orbitron`;
+    glow(C.yellow, 20);
+    ctx.fillStyle = C.yellow;
+    ctx.textAlign = 'center';
+    ctx.fillText(`COMBO x${state.combo}`, W/2, 60);
+    noGlow();
+    ctx.restore();
+  }
+}
+
+// ─── Obstacle Spawner ─────────────────────────────────────────────────────────
+function spawnObstacle() {
+  const lvl = state.level;
+  const types = ['block', 'tall', 'double', lvl >= 3 ? 'flying' : 'block'];
+  const type = types[Math.floor(Math.random()*types.length)];
+
+  if (type === 'block') {
+    state.obstacles.push({ x:W+10, y:GROUND-28, w:20, h:28, color:C.pink });
+  } else if (type === 'tall') {
+    state.obstacles.push({ x:W+10, y:GROUND-50, w:18, h:50, color:C.pink });
+  } else if (type === 'double') {
+    state.obstacles.push({ x:W+10, y:GROUND-28, w:16, h:28, color:C.pink });
+    state.obstacles.push({ x:W+44, y:GROUND-28, w:16, h:28, color:C.pink });
+  } else if (type === 'flying') {
+    const flyH = GROUND - 80 - Math.random()*30;
+    state.obstacles.push({ x:W+10, y:flyH, w:22, h:18, color:C.yellow });
+  }
+
+  // next spawn gap decreases with speed
+  state.nextObs = Math.floor(80 + Math.random()*70) - (state.speed * 3);
+  state.nextObs = Math.max(state.nextObs, 45);
+}
+
+// ─── Collision ────────────────────────────────────────────────────────────────
+function checkCollision() {
+  const p = state.player;
+  const pad = 3;
+  const px1 = PLAYER_X+pad, py1 = p.y+pad, px2 = PLAYER_X+p.w-pad, py2 = p.y+p.h-pad;
+  for (const o of state.obstacles) {
+    if (px2 > o.x+pad && px1 < o.x+o.w-pad && py2 > o.y+pad && py1 < o.y+o.h-pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// ─── Game Loop ────────────────────────────────────────────────────────────────
+function update() {
+  const s = state;
+  s.frame++;
+  s.score += 1;
+  s.speed = 4.5 + Math.floor(s.score/400)*0.5;
+  s.level = Math.floor(s.speed - 3.5) + 1;
+
+  // player physics
+  const p = s.player;
+  p.vy += 0.55; // gravity
+  p.y += p.vy;
+  if (p.y >= GROUND) { p.y = GROUND; p.vy = 0; p.jumps = 0; }
+
+  // obstacle spawn
+  s.nextObs--;
+  if (s.nextObs <= 0) spawnObstacle();
+
+  // move obstacles
+  s.obstacles.forEach(o => o.x -= s.speed);
+  // remove off-screen + count combo
+  const before = s.obstacles.length;
+  s.obstacles = s.obstacles.filter(o => {
+    if (o.x + o.w < 0) {
+      s.combo++;
+      s.comboTimer = 60;
+      return false;
+    }
+    return true;
+  });
+
+  // particles
+  s.particles.forEach(pt => {
+    pt.x += pt.vx; pt.y += pt.vy;
+    pt.vy += 0.1;
+    pt.life -= pt.decay;
+  });
+  s.particles = s.particles.filter(pt => pt.life > 0);
+
+  // combo timer
+  if (s.comboTimer > 0) s.comboTimer--;
+
+  // shake decay
+  if (s.shake > 0) s.shake -= 1;
+
+  // collision
+  if (checkCollision()) {
+    s.player.flash = 1;
+    spawnDeathParticles(PLAYER_X + p.w/2, p.y + p.h/2);
+    s.shake = 18;
+    if (s.score > s.hiScore) {
+      s.hiScore = s.score;
+      localStorage.setItem('neonHi', s.hiScore);
+    }
+    s.running = false;
+    setTimeout(showGameOver, 400);
+  }
+}
+
+function render() {
+  // shake
+  ctx.save();
+  if (state.shake > 0) {
+    const sx = (Math.random()-0.5)*state.shake*0.6;
+    const sy = (Math.random()-0.5)*state.shake*0.4;
+    ctx.translate(sx, sy);
+  }
+
+  // clear
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // background grid lines (retro)
+  const gridOffset = (state.frame * state.speed * 0.5) % 40;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,245,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = -gridOffset; x < W; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,GROUND); ctx.stroke();
+  }
+  for (let y = 0; y < GROUND; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.restore();
+
+  drawStars();
+  drawGrid();
+  drawGround();
+  drawObstacles();
+  drawPlayer();
+  drawParticles();
+  drawHUD();
+
+  ctx.restore();
+
+  // update DOM score
+  scoreEl.textContent = String(state.score).padStart(6,'0');
+  lvlEl.textContent = `LV ${state.level}`;
+  hiEl.textContent = state.hiScore > 0 ? `HI ${String(state.hiScore).padStart(6,'0')}` : 'HI —';
+}
+
+function loop() {
+  if (!state.running) return;
+  update();
+  render();
+  raf = requestAnimationFrame(loop);
+}
+
+// ─── Screen helpers ───────────────────────────────────────────────────────────
+function showGameOver() {
+  const finalScore = state.score;
+  const isNew = state.score >= state.hiScore && state.score > 0;
+  deathScoreEl.style.display = 'block';
+  deathScoreEl.textContent = isNew ? `✦ NEW HI: ${finalScore} ✦` : `SCORE: ${finalScore}`;
+  deathScoreEl.style.color = isNew ? C.yellow : C.cyan;
+  startBtn.textContent = 'RETRY';
+  overlay.style.display = 'flex';
+
+  // render one last frame for particles
+  function drainParticles() {
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+    drawStars();
+    drawGrid();
+    drawGround();
+    drawPlayer();
+    drawParticles();
+    state.particles.forEach(pt => {
+      pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.1; pt.life -= pt.decay;
+    });
+    state.particles = state.particles.filter(p => p.life > 0);
+    if (state.particles.length > 0) requestAnimationFrame(drainParticles);
+  }
+  drainParticles();
+}
+
+function startGame() {
+  cancelAnimationFrame(raf);
+  const prevHi = state ? state.hiScore : 0;
+  state = initState();
+  state.hiScore = Math.max(prevHi, parseInt(localStorage.getItem('neonHi')||'0'));
+  state.running = true;
+  overlay.style.display = 'none';
+  deathScoreEl.style.display = 'none';
+  loop();
+}
+
+// ─── Initial render ────────────────────────────────────────────────────────────
+state = initState();
+(function initRender() {
+  ctx.fillStyle = C.bg; ctx.fillRect(0,0,W,H);
+  drawStars(); drawGrid(); drawGround();
+})();
+</script>
+</body>
+</html>
